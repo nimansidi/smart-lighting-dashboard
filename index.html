@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Lighting and Surveillance Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#071416;--panel:#0d2124;--panel2:#123033;--line:#1f4442;--ink:#e8f4f1;--mut:#8fb1ab;--lamp:#ffc94d;--alert:#ff5a76;--teal:#3fd6c1;--sky:#6aa7ff;--violet:#a78bfa}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:70px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;font-weight:800;line-height:1.1;margin:0}
+h2{font-size:clamp(22px,3vw,30px)}h3{font-size:16px;font-weight:600}
+main{max-width:1240px;margin:auto;padding:0 18px 60px}
+section{padding-top:34px}#overview{padding-top:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.sub{color:var(--mut);font-size:14px;margin:6px 0 14px}
+small{color:var(--mut);font-size:13px}
+button,input,select{font:inherit;color:inherit}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer;font-weight:600}
+.btn.on{background:var(--lamp);color:#1a1300;border-color:var(--lamp)}
+.btn.pri{background:var(--teal);color:#04201c;border-color:var(--teal)}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+pre,.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" defer></script>
+</head>
+<body>
+
+<style>
+header{background:radial-gradient(120% 140% at 0 0,#16403b 0,#071416 60%);border-bottom:1px solid var(--line)}
+header .in{max-width:1240px;margin:auto;padding:26px 18px 18px;display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:flex-start}
+.brand{display:flex;gap:14px;align-items:flex-start}
+.logo{width:48px;height:48px;border-radius:12px;background:var(--lamp);display:grid;place-items:center;flex:none}
+header h1{font-size:clamp(26px,4vw,40px)}
+header p{color:var(--mut);margin:6px 0 0;max-width:620px}
+.pill{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 14px;font-size:14px}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--lamp);animation:bl 2s infinite}
+.pill.live i{background:var(--teal)}
+@keyframes bl{50%{opacity:.25}}
+#clock{font-family:Sora,sans-serif;font-weight:600;font-variant-numeric:tabular-nums}
+nav{position:sticky;top:0;z-index:5;background:rgba(7,20,22,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .in{max-width:1240px;margin:auto;padding:0 18px;display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;color:var(--mut);text-decoration:none;padding:14px 12px;font-weight:600;font-size:14px;border-bottom:2px solid transparent}
+nav a.on,nav a:hover{color:var(--ink);border-color:var(--lamp)}
+</style>
+<header><div class="in">
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1a1300" stroke-width="2.2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg></div>
+    <div><h1>Smart lighting and surveillance</h1>
+    <p>Three lighting zones, an entry motion sensor and a door sensor on one ESP32 node, emulated in software for this build. Every reading is logged to ThingSpeak, and the Blynk app switches lamps, dims the porch and arms security.</p></div>
+  </div>
+  <div class="pill" id="pill"><i></i><span id="srcTxt">Simulated data</span><span id="clock">--:--:--</span></div>
+</div></header>
+<nav aria-label="Sections"><div class="in" id="nav">
+  <a href="#overview" class="on">Overview</a><a href="#thingspeak">ThingSpeak</a><a href="#blynk">Blynk</a><a href="#log">Event log</a><a href="#connect">Connect</a><a href="#architecture">Architecture</a>
+</div></nav>
+
+<main>
+<style>
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:22px}
+@media(max-width:980px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center}
+.kpi .ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;font-weight:800;font-size:15px}
+.kpi span{display:block;color:var(--mut);font-size:12.5px}
+.kpi b{font-family:Sora,sans-serif;font-size:19px}
+.banner{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:600;background:var(--panel2);border:1px solid var(--line)}
+.tag.y{background:#3a3010;border-color:#6b5617;color:var(--lamp)}
+.seg{display:flex;gap:4px;flex-wrap:wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px}
+.seg .btn{min-height:34px;padding:5px 12px;background:transparent;border-color:transparent;font-size:14px}
+.seg .btn.on{background:var(--ink);color:var(--bg)}
+.ov{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.ov{grid-template-columns:minmax(0,1fr)}}
+.plan{background:#04100f;border-radius:12px;border:1px solid var(--line);overflow:hidden}
+.plan svg{display:block;width:100%;height:auto}
+.plan text{font-family:Inter,sans-serif}
+.zone{cursor:pointer}
+.side{display:grid;gap:12px;align-content:start}
+.side .card p{margin:4px 0 0;font-size:14px}
+.side .card .big{font-family:Sora,sans-serif;font-size:20px;font-weight:800;margin-top:6px}
+.legend{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;font-size:12.5px;color:var(--mut)}
+.legend .bar{flex:1;height:6px;border-radius:9px}
+</style>
+<section id="overview" aria-labelledby="ovH">
+  <h2 id="ovH" style="position:absolute;left:-9999px">Overview</h2>
+  <div class="kpis" id="kpis"></div>
+  <div class="card" style="margin-top:16px">
+    <div class="banner">
+      <div><span class="tag y" id="srcTag">Simulated data</span> <small id="srcNote">Demo readings made in your browser. Connect a ThingSpeak channel under <a href="#connect" style="color:var(--ink)">Connect</a> to go live.</small></div>
+      <small id="planNote"></small>
+    </div>
+    <div class="ov">
+      <div>
+        <div class="seg" id="layers" role="group" aria-label="Floor plan layer" style="width:max-content;max-width:100%;margin-bottom:10px">
+          <button class="btn on" data-l="lighting">Lighting</button><button class="btn" data-l="security">Security</button><button class="btn" data-l="ambient">Light level</button>
+        </div>
+        <div class="plan">
+          <svg viewBox="0 0 600 390" id="plan" role="img" aria-labelledby="planT">
+            <title id="planT">Floor plan with garden, porch and corridor lighting zones, entry motion sensor and front door</title>
+            <defs>
+              <radialGradient id="glw"><stop offset="0" stop-color="#ffd86b" stop-opacity=".95"/><stop offset="1" stop-color="#ffd86b" stop-opacity="0"/></radialGradient>
+              <pattern id="grd" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#123230" stroke-width="1"/></pattern>
+            </defs>
+            <rect width="600" height="390" fill="url(#grd)"/>
+            <!-- garden -->
+            <g class="zone" data-z="garden"><title id="ttGarden">Garden</title>
+              <rect id="sky" x="10" y="10" width="580" height="92" rx="8" fill="#0f2a1f"/>
+              <rect id="zGarden" x="10" y="10" width="580" height="92" rx="8" fill="#ffc94d" opacity="0"/>
+              <g fill="#1d5a3c"><circle cx="420" cy="52" r="20"/><circle cx="455" cy="62" r="16"/><circle cx="520" cy="48" r="22"/><circle cx="80" cy="70" r="14"/></g>
+              <text x="24" y="34" fill="#e8f4f1" font-size="15" font-weight="600">Garden</text>
+              <text id="tGarden" x="24" y="56" fill="#ffc94d" font-size="22" font-weight="800" font-family="Sora,sans-serif">–</text>
+              <circle id="gGarden" cx="300" cy="54" r="60" fill="url(#glw)" opacity="0"/>
+              <circle id="lGarden" cx="300" cy="54" r="8" fill="#3a4a46"/>
+            </g>
+            <!-- house shell -->
+            <rect x="10" y="112" width="580" height="268" rx="8" fill="#0a1d1e" stroke="#2a5a56" stroke-width="3"/>
+            <!-- porch / entrance -->
+            <g class="zone" data-z="porch"><title id="ttPorch">Porch and entrance</title>
+              <rect id="zPorch" x="12" y="114" width="196" height="146" fill="#ffc94d" opacity="0"/>
+              <text x="26" y="140" fill="#e8f4f1" font-size="15" font-weight="600">Porch · entrance</text>
+              <text id="tPorch" x="26" y="166" fill="#ffc94d" font-size="22" font-weight="800" font-family="Sora,sans-serif">–</text>
+              <circle id="gPorch" cx="110" cy="210" r="70" fill="url(#glw)" opacity="0"/>
+              <circle id="lPorch" cx="110" cy="210" r="8" fill="#3a4a46"/>
+              <path id="cone" d="M190 128 L120 250 L205 250 Z" fill="#ff5a76" opacity="0"/>
+              <rect x="180" y="120" width="22" height="14" rx="4" fill="#e8f4f1"/><circle cx="191" cy="127" r="3.5" fill="#04100f"/>
+              <text x="160" y="152" fill="#8fb1ab" font-size="11" text-anchor="end">PIR</text>
+            </g>
+            <!-- front door on porch top wall -->
+            <line x1="40" y1="112" x2="96" y2="112" stroke="#0a1d1e" stroke-width="6"/>
+            <line id="door" x1="40" y1="112" x2="96" y2="112" stroke="#6aa7ff" stroke-width="5" stroke-linecap="round" style="transform-origin:40px 112px;transition:transform .5s"/>
+            <text x="100" y="106" fill="#8fb1ab" font-size="11">Front door</text>
+            <!-- corridor -->
+            <g class="zone" data-z="corridor"><title id="ttCorr">Corridor</title>
+              <rect id="zCorr" x="210" y="114" width="378" height="84" fill="#ffc94d" opacity="0"/>
+              <text x="226" y="140" fill="#e8f4f1" font-size="15" font-weight="600">Corridor</text>
+              <text id="tCorr" x="226" y="166" fill="#ffc94d" font-size="22" font-weight="800" font-family="Sora,sans-serif">–</text>
+              <circle id="gCorr" cx="450" cy="156" r="66" fill="url(#glw)" opacity="0"/>
+              <circle id="lCorr" cx="450" cy="156" r="8" fill="#3a4a46"/>
+            </g>
+            <line x1="208" y1="114" x2="208" y2="378" stroke="#2a5a56" stroke-width="3"/>
+            <line x1="208" y1="198" x2="588" y2="198" stroke="#2a5a56" stroke-width="3"/>
+            <line x1="398" y1="198" x2="398" y2="378" stroke="#2a5a56" stroke-width="3"/>
+            <line x1="12" y1="262" x2="208" y2="262" stroke="#2a5a56" stroke-width="3"/>
+            <text x="226" y="226" fill="#5f7f7a" font-size="14">Living room</text><text x="226" y="244" fill="#3f5e59" font-size="11">not wired in this build</text>
+            <text x="414" y="226" fill="#5f7f7a" font-size="14">Bedroom</text><text x="414" y="244" fill="#3f5e59" font-size="11">not wired in this build</text>
+            <g><rect x="40" y="290" width="62" height="40" rx="6" fill="#123033" stroke="#3fd6c1"/><text x="71" y="314" fill="#3fd6c1" font-size="12" font-weight="600" text-anchor="middle">ESP32</text>
+              <text x="26" y="282" fill="#e8f4f1" font-size="14" font-weight="600">Control box</text>
+              <text x="114" y="306" fill="#8fb1ab" font-size="11">relays, siren,</text><text x="114" y="320" fill="#8fb1ab" font-size="11">LDR outside</text></g>
+            <g id="shield" opacity="0"><rect x="470" y="330" width="106" height="34" rx="17" fill="#ff5a76"/><text x="523" y="352" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">ARMED</text></g>
+          </svg>
+          <div class="legend" id="legend"></div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="card"><h3>Lights on in daylight</h3><small>Lamps burning while ambient light is above 50%: wasted energy.</small><p id="waste"></p></div>
+        <div class="card"><h3>Security</h3><div class="big" id="secBig">–</div><p id="secTxt"></p></div>
+        <div class="card"><h3>Alerts</h3><small>From the status text each reading carries.</small><p id="alertTxt"></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.tbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.charts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+@media(max-width:1050px){.charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.charts{grid-template-columns:minmax(0,1fr)}}
+.ch{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 12px 6px}
+.ch .hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ch .hd b{font-family:Sora,sans-serif;font-size:18px;white-space:nowrap}
+.ch .nm{display:flex;gap:7px;align-items:center;font-weight:600;font-size:14px}
+.ch .nm i{width:9px;height:9px;border-radius:2px;flex:none}
+.ch .cv{position:relative;height:130px;margin-top:4px}
+</style>
+<section id="thingspeak" aria-labelledby="tsH">
+  <div class="tbar">
+    <div><h2 id="tsH">ThingSpeak channel</h2><p class="sub" style="margin-bottom:0">Eight fields, one chart each. The ESP32 writes every 20 seconds (the free tier accepts one write per 15 seconds). Hover a chart for exact values.</p></div>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <div class="seg" id="ranges" role="group" aria-label="Time range"></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="auto" checked style="width:18px;height:18px;accent-color:var(--teal)"> Auto <small id="count"></small></label>
+      <button class="btn" id="csv">CSV</button>
+    </div>
+  </div>
+  <div class="charts" id="charts"></div>
+  <p><small id="tsLink"></small></p>
+</section>
+
+<style>
+.bl{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:860px){.bl{grid-template-columns:minmax(0,1fr)}}
+.phone{background:#020a0a;border:2px solid #2a5a56;border-radius:38px;padding:14px 14px 18px;max-width:330px;margin:auto;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.notch{width:110px;height:24px;background:#000;border-radius:0 0 16px 16px;margin:-14px auto 8px}
+.ph-h{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.ph-h b{display:block;font-family:Sora,sans-serif;font-size:20px;color:var(--ink);margin-top:2px}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 8px}
+.gauge{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;text-align:center}
+.gauge svg{width:100%;height:auto;display:block}
+.gauge small{display:block;font-size:11px}
+.gauge b{font-family:Sora,sans-serif;font-size:17px}
+.sw{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:left;cursor:pointer;min-height:78px;display:flex;flex-direction:column;justify-content:space-between;transition:background .2s}
+.tile .top{display:flex;justify-content:space-between;align-items:center}
+.tile .knob{width:34px;height:20px;border-radius:99px;background:#2a3f3d;position:relative;flex:none;transition:background .2s}
+.tile .knob::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#cfe3df;transition:left .2s}
+.tile[aria-checked=true]{background:#3a3010;border-color:#6b5617}
+.tile[aria-checked=true] .knob{background:var(--lamp)}
+.tile[aria-checked=true] .knob::after{left:17px;background:#1a1300}
+.tile.sec[aria-checked=true]{background:#3a1520;border-color:#7a2a3a}
+.tile.sec[aria-checked=true] .knob{background:var(--alert)}
+.tile b{font-size:14px}.tile small{font-size:11px}
+.slider{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px}
+.slider div{display:flex;justify-content:space-between;font-size:13px;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--lamp);height:28px}
+.scenes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.scenes .btn{border-radius:12px}
+#pinTbl td:last-child{font-family:Sora,sans-serif;font-weight:600;white-space:nowrap}
+.dir{font-size:12.5px;color:var(--mut);white-space:nowrap}
+</style>
+<section id="blynk" aria-labelledby="blH">
+  <h2 id="blH">Blynk app</h2>
+  <p class="sub">Try the phone: in demo mode the switches change the simulated house; with your Blynk token they go through Blynk cloud to the virtual ESP32 (simulator.py), which switches its lamps.</p>
+  <div class="bl">
+    <div class="phone" aria-label="Blynk app preview">
+      <div class="notch"></div>
+      <div class="ph-h"><div>Smart lighting<b>My Home</b></div><div id="phOnline" style="color:var(--teal)">Online</div></div>
+      <div class="gauges">
+        <div class="gauge"><svg viewBox="0 0 120 70"><path d="M12 62a48 48 0 0 1 96 0" fill="none" stroke="#1f4442" stroke-width="10" stroke-linecap="round"/><path id="gaL" d="M12 62a48 48 0 0 1 96 0" fill="none" stroke="#ffc94d" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/></svg><small>V0 Ambient light</small><b id="gaLv">–</b></div>
+        <div class="gauge"><svg viewBox="0 0 120 70"><path d="M12 62a48 48 0 0 1 96 0" fill="none" stroke="#1f4442" stroke-width="10" stroke-linecap="round"/><path id="gaP" d="M12 62a48 48 0 0 1 96 0" fill="none" stroke="#a78bfa" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/></svg><small>V8 Lighting power</small><b id="gaPv">–</b></div>
+      </div>
+      <div class="sw" id="sw"></div>
+      <div class="slider"><div><label for="dim">V7 Porch dimmer</label><span id="dimV">60%</span></div><input type="range" id="dim" min="10" max="100" step="5" value="60"></div>
+      <div class="scenes"><button class="btn on" id="scNight">Night watch</button><button class="btn" id="scOff">All lights off</button></div>
+      <p id="ctlMsg" aria-live="polite" style="margin:10px 2px 0;font-size:12.5px;color:var(--mut);min-height:18px"></p>
+    </div>
+    <div class="card">
+      <h3>How the app talks to the house</h3>
+      <p class="sub">Each widget is bound to a Blynk virtual pin. The ESP32 keeps a connection to Blynk open, so a tap reaches it in under a second; it sends sensor values back only when they change, to stay inside the free plan's 100,000 messages a month.</p>
+      <div class="scroll"><table id="pinTbl"><thead><tr><th>Pin</th><th>Widget</th><th>Direction</th><th>State</th></tr></thead><tbody></tbody></table></div>
+      <p><small>Event in the Blynk template: <b style="color:var(--ink)">intruder_alert</b>, sent as a phone notification when motion or the door trips while security is armed (at most one per minute).</small></p>
+    </div>
+  </div>
+</section>
+
+<style>
+.lg{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media(max-width:860px){.lg{grid-template-columns:minmax(0,1fr)}}
+.ev{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12.5px;font-weight:600}
+.e-alert{background:var(--alert);color:#fff}.e-motion{background:#4a1d28;color:#ffb3c1}.e-door{background:#172a4a;color:#b5d0ff}.e-light{background:#3a3010;color:var(--lamp)}.e-app{background:#0f3a35;color:var(--teal)}
+#logT tr{cursor:pointer}#logT tr:hover{background:var(--panel2)}
+.bars div{display:grid;grid-template-columns:90px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:13.5px;margin:8px 0}
+.bars span{height:10px;border-radius:9px;display:block}
+</style>
+<section id="log" aria-labelledby="lgH">
+  <h2 id="lgH">Event log</h2>
+  <p class="sub">Alerts, motion, door and lighting changes found in the readings, plus anything switched from the app. Click a row to see it on the light chart.</p>
+  <div class="lg">
+    <div class="card">
+      <div class="seg" id="filters" role="group" aria-label="Filter events" style="width:max-content;max-width:100%;margin-bottom:8px"></div>
+      <div class="scroll"><table><thead><tr><th>Time</th><th>Event</th><th>Light</th><th>Lights on</th></tr></thead><tbody id="logT"></tbody></table></div>
+    </div>
+    <div class="card"><h3>Events in this range</h3><div class="bars" id="evBars"></div></div>
+  </div>
+</section>
+
+<style>
+.cn{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.cn label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+.cn input,.cn select{width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:16px;margin-top:16px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+pre{background:#030c0c;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:12.5px;line-height:1.5;margin:0;max-height:420px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace}
+</style>
+<section id="connect" aria-labelledby="cnH">
+  <h2 id="cnH">Connect</h2>
+  <p class="sub">The page runs on browser-made demo data until you give it your public ThingSpeak channel, which simulator.py fills with readings. Settings stay in this browser only.</p>
+  <div class="card">
+    <div class="cn">
+      <div><label for="src">Data source</label><select id="src"><option value="sim">Simulation</option><option value="ts">ThingSpeak channel</option></select></div>
+      <div><label for="tsId">ThingSpeak channel ID (public)</label><input id="tsId" inputmode="numeric" placeholder="e.g. 2712345"></div>
+      <div><label for="bkTok">Blynk auth token</label><input id="bkTok" placeholder="optional, turns on remote switching"></div>
+      <div><label for="bkSrv">Blynk server</label><input id="bkSrv" placeholder="blynk.cloud"></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center">
+      <button class="btn pri" id="save">Save and connect</button><button class="btn" id="clear">Clear</button>
+      <small>Keep the Blynk token out of the page's code: anyone with it can switch your lamps.</small>
+    </div>
+  </div>
+  <div class="two">
+    <div class="card"><h3>Field mapping</h3>
+      <div class="scroll"><table><thead><tr><th>Field</th><th>Reading</th><th>Sensor</th></tr></thead><tbody id="fmap"></tbody></table></div>
+      <p><small>The ThingSpeak <b style="color:var(--ink)">status</b> field carries the lamp states, dimmer level and alert text, e.g. <code>porch=60;corridor=1;garden=0;dim=60;auto=1;siren=0;alert=none</code></small></p>
+    </div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3>ESP32 sketch (ThingSpeak write)</h3><button class="btn" id="copy">Copy</button></div>
+<pre><code id="code">// Part of smart_light_surveillance_esp32.ino
+void pushThingSpeak() {
+  HTTPClient http;
+  String status = "porch=" + String(porchLevel) + ";corridor=" + corridorOn +
+                  ";garden=" + gardenOn + ";dim=" + dimLevel + ";auto=" + autoMode +
+                  ";siren=" + sirenOn + ";alert=" + alertText;
+  String url = String("http://api.thingspeak.com/update?api_key=") + TS_WRITE_KEY +
+    "&amp;field1=" + lightPct +           // ambient light %
+    "&amp;field2=" + motionEvents +       // PIR triggers since last write
+    "&amp;field3=" + lightsOn() +         // lamps on (0-3)
+    "&amp;field4=" + String(powerW, 1) +  // lighting power W
+    "&amp;field5=" + String(energyKWh, 4) + // energy today kWh
+    "&amp;field6=" + doorOpen +           // reed switch 1 = open
+    "&amp;field7=" + alertsToday +        // intrusion alerts today
+    "&amp;field8=" + armed +              // security armed
+    "&amp;status=" + urlEncode(status);
+  http.begin(url);
+  int code = http.GET();                // reply = entry id, "0" if too fast
+  http.end();
+  motionEvents = 0;
+}
+// called every 20 s: ThingSpeak free tier allows 1 write per 15 s</code></pre>
+    </div>
+  </div>
+</section>
+
+<style>
+.arch svg{width:100%;height:auto;display:block}
+.arch text{font-family:Inter,sans-serif}
+.three{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media(max-width:900px){.three{grid-template-columns:minmax(0,1fr)}}
+ol.flow{margin:8px 0 0;padding-left:22px}ol.flow li{margin:6px 0}
+@media(max-width:600px){.stk thead{display:none}.stk tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.stk td{border:0;padding:2px 0}.stk td:first-child{font-weight:600}}
+</style>
+<section id="architecture" aria-labelledby="arH">
+  <h2 id="arH">Architecture and topology</h2>
+  <p class="sub">How a reading travels from a sensor to this page, and how a tap in the app reaches a lamp.</p>
+  <div class="card arch">
+    <h3 style="margin-bottom:8px">Network topology: star</h3>
+    <div class="scroll"><svg viewBox="0 0 1000 430" style="min-width:720px" role="img" aria-labelledby="arT">
+      <title id="arT">Sensors and lamps wired to an ESP32, which reaches ThingSpeak and Blynk through a Wi-Fi router; the web dashboard reads ThingSpeak and the Blynk app talks to Blynk cloud</title>
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6aa7ff"/></marker></defs>
+      <g font-size="13" fill="#8fb1ab" text-anchor="middle" font-weight="600"><text x="95" y="22">Sensors</text><text x="330" y="22">Edge node</text><text x="520" y="22">Network</text><text x="715" y="22">Cloud</text><text x="905" y="22">Applications</text></g>
+      <g id="sens"></g>
+      <rect x="265" y="110" width="130" height="190" rx="12" fill="#0d2124" stroke="#3fd6c1" stroke-width="2"/>
+      <text x="330" y="190" fill="#e8f4f1" font-size="18" font-weight="800" text-anchor="middle" font-family="Sora,sans-serif">ESP32</text>
+      <text x="330" y="212" fill="#8fb1ab" font-size="12" text-anchor="middle">reads sensors</text><text x="330" y="228" fill="#8fb1ab" font-size="12" text-anchor="middle">runs auto lighting</text><text x="330" y="244" fill="#8fb1ab" font-size="12" text-anchor="middle">packs 8 fields</text>
+      <rect x="265" y="340" width="130" height="66" rx="10" fill="#0d2124" stroke="#ffc94d"/>
+      <text x="330" y="366" fill="#e8f4f1" font-size="14" font-weight="700" text-anchor="middle">Actuators</text><text x="330" y="386" fill="#8fb1ab" font-size="11.5" text-anchor="middle">3 lamps, dimmer, siren</text>
+      <line x1="330" y1="300" x2="330" y2="338" stroke="#6aa7ff" stroke-width="2" marker-end="url(#ar)"/>
+      <rect x="460" y="175" width="120" height="60" rx="10" fill="#0d2124" stroke="#6aa7ff"/>
+      <text x="520" y="202" fill="#e8f4f1" font-size="14" font-weight="700" text-anchor="middle">Wi-Fi router</text><text x="520" y="221" fill="#8fb1ab" font-size="11.5" text-anchor="middle">star hub</text>
+      <line x1="397" y1="205" x2="458" y2="205" stroke="#6aa7ff" stroke-width="2" marker-end="url(#ar)" marker-start="url(#ar)"/><text x="428" y="196" fill="#8fb1ab" font-size="11" text-anchor="middle">Wi-Fi</text>
+      <rect x="650" y="80" width="135" height="80" rx="10" fill="#0d2124" stroke="#ffc94d"/>
+      <text x="717" y="110" fill="#e8f4f1" font-size="14" font-weight="700" text-anchor="middle">ThingSpeak</text><text x="717" y="129" fill="#8fb1ab" font-size="11.5" text-anchor="middle">8 fields + status</text><text x="717" y="145" fill="#8fb1ab" font-size="11.5" text-anchor="middle">charts, REST API</text>
+      <rect x="650" y="250" width="135" height="80" rx="10" fill="#0d2124" stroke="#3fd6c1"/>
+      <text x="717" y="280" fill="#e8f4f1" font-size="14" font-weight="700" text-anchor="middle">Blynk cloud</text><text x="717" y="299" fill="#8fb1ab" font-size="11.5" text-anchor="middle">virtual pins</text><text x="717" y="315" fill="#8fb1ab" font-size="11.5" text-anchor="middle">events, alerts</text>
+      <path d="M580 195 C620 190 615 125 648 122" fill="none" stroke="#6aa7ff" stroke-width="2" marker-end="url(#ar)"/><text x="604" y="140" fill="#8fb1ab" font-size="11">HTTP write</text>
+      <path d="M580 215 C620 220 615 288 648 290" fill="none" stroke="#6aa7ff" stroke-width="2" marker-end="url(#ar)" marker-start="url(#ar)"/><text x="600" y="282" fill="#8fb1ab" font-size="11">pin updates</text>
+      <rect x="845" y="80" width="125" height="80" rx="10" fill="#0d2124" stroke="#e8f4f1"/>
+      <text x="907" y="113" fill="#e8f4f1" font-size="14" font-weight="700" text-anchor="middle">Web dashboard</text><text x="907" y="132" fill="#8fb1ab" font-size="11.5" text-anchor="middle">this page</text>
+      <rect x="845" y="250" width="125" height="80" rx="10" fill="#0d2124" stroke="#e8f4f1"/>
+      <text x="907" y="283" fill="#e8f4f1" font-size="14" font-weight="700" text-anchor="middle">Blynk app</text><text x="907" y="302" fill="#8fb1ab" font-size="11.5" text-anchor="middle">phone</text>
+      <line x1="843" y1="120" x2="787" y2="120" stroke="#6aa7ff" stroke-width="2" marker-end="url(#ar)"/><text x="815" y="112" fill="#8fb1ab" font-size="11" text-anchor="middle">GET</text>
+      <line x1="787" y1="290" x2="843" y2="290" stroke="#6aa7ff" stroke-width="2" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <path d="M907 162 L907 248" fill="none" stroke="#6aa7ff" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#ar)"/><text x="915" y="210" fill="#8fb1ab" font-size="11">buttons</text>
+    </svg></div>
+    <p style="margin:10px 0 6px;font-size:14px"><b>In this submission the ESP32 node is emulated by <code>simulator.py</code>.</b> It generates the sensor readings, writes the same 8 fields to ThingSpeak and reads and writes the Blynk pins over Blynk's HTTPS API, so the network, cloud and application layers run exactly as they would with real hardware. The firmware under Connect is the design for a physical build.</p><p><small>Arrows show which way data moves. The dashboard pulls history from ThingSpeak; the phone app and the dashboard's buttons both set Blynk virtual pins, which the ESP32 acts on.</small></p>
+  </div>
+  <div class="three">
+    <div class="card"><h3>Models used</h3>
+      <table class="stk"><thead><tr><th>Model</th><th>Where it appears</th></tr></thead><tbody id="models"></tbody></table></div>
+    <div class="card"><h3>Data flow, step by step</h3><ol class="flow" id="flow"></ol></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Four-layer IoT architecture in this project</h3>
+    <table class="stk"><thead><tr><th>Layer</th><th>What it does here</th><th>Technology</th></tr></thead><tbody id="layers4"></tbody></table></div>
+</section>
+</main>
+
+<script>
+window.addEventListener("DOMContentLoaded", () => {
+/* ---- Put your PUBLIC ThingSpeak channel ID here before hosting, so the link shows live data to everyone ---- */
+const DEFAULTS = { src: "ts", tsId: "3623407", bkTok: "", bkSrv: "blynk.cloud" };
+const DARK = 35, REFRESH_S = 20, W = { porch: 9, corridor: 15, garden: 24 };
+const RANGES = [["30 min", 30], ["2 h", 120], ["12 h", 720], ["24 h", 1440]];
+const FIELDS = [
+  { k: "light", n: "Ambient light", u: "%", c: "#ffc94d", s: "LDR (analog)" },
+  { k: "motion", n: "Motion events", u: "", c: "#ff5a76", s: "PIR HC-SR501" },
+  { k: "lights", n: "Lights on", u: " / 3", c: "#f59e0b", s: "Relay + PWM states", step: 1 },
+  { k: "power", n: "Lighting power", u: " W", c: "#a78bfa", s: "Lamp ratings × state (ACS712 optional)" },
+  { k: "energy", n: "Energy today", u: " kWh", c: "#3fd6c1", s: "Power integrated over time", d: 3 },
+  { k: "door", n: "Front door", u: "", c: "#6aa7ff", s: "Reed switch", step: 1, f: v => v ? "Open" : "Closed" },
+  { k: "alerts", n: "Intrusion alerts", u: "", c: "#ff7a45", s: "Motion or door while armed", step: 1 },
+  { k: "armed", n: "Security", u: "", c: "#94a3b8", s: "Blynk V5 switch", step: 1, f: v => v ? "Armed" : "Off" } ];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = { get(k){ try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+let cfg = Object.assign({}, DEFAULTS, store.get("sls-cfg") || {});
+if (DEFAULTS.tsId && !store.get("sls-cfg")) cfg.src = "ts";
+let range = store.get("sls-range") || 1440, layer = "lighting", filter = "all";
+let rows = [], appEvents = [], over = {}, needBlynk = true, left = REFRESH_S, cur = null;
+const live = () => cfg.src === "ts" && cfg.tsId;
+
+/* ---------- static content ---------- */
+$("fmap").innerHTML = FIELDS.map((f, i) => `<tr><td>Field ${i + 1}</td><td>${f.n}${f.u.trim() ? " (" + f.u.replace("/ 3", "0–3").trim() + ")" : ""}</td><td>${f.s}</td></tr>`).join("");
+const SENS = [["LDR", "ambient light (ADC)"], ["PIR", "motion at entry (digital)"], ["Reed switch", "front door (digital)"], ["ACS712", "lamp current (optional)"]];
+$("sens").innerHTML = SENS.map(([a, b], i) => { const y = 60 + i * 82; return `<rect x="20" y="${y}" width="150" height="58" rx="10" fill="#0d2124" stroke="#2a5a56"/><text x="34" y="${y + 25}" fill="#e8f4f1" font-size="14" font-weight="700">${a}</text><text x="34" y="${y + 43}" fill="#8fb1ab" font-size="11.5">${b}</text><line x1="172" y1="${y + 29}" x2="262" y2="${205 + (i - 1.5) * 24}" stroke="#6aa7ff" stroke-width="2" marker-end="url(#ar)"/>`; }).join("") + `<text x="95" y="410" fill="#8fb1ab" font-size="11" text-anchor="middle">wired: GPIO, ADC</text>`;
+const MODELS = [
+  ["Star topology", "One ESP32 joins the home Wi-Fi router. More nodes (a second floor, a gate camera) each connect to the same router, and one failing doesn't affect the others."],
+  ["Four-layer IoT architecture", "Perception, network, cloud and application layers (table below)."],
+  ["Request–response", "The ESP32 writes readings to ThingSpeak over HTTP, and this page asks ThingSpeak for the latest feed every 20 seconds. The client always starts the exchange."],
+  ["Publish–subscribe style", "Blynk virtual pins: the app writes a value to the cloud, and the ESP32, which keeps a connection open, is pushed the change and acts on it at once."],
+  ["Edge computing", "The automatic lighting decision (dark + motion → lamp on) runs on the ESP32 itself, so lights still work if the internet drops."],
+  ["Event-driven alerts", "An armed system raises a Blynk event the moment motion or the door trips, instead of waiting for the next upload."] ];
+$("models").innerHTML = MODELS.map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join("");
+const FLOW = ["The LDR, PIR and reed switch report light level, motion and door state to the ESP32.",
+  "In auto mode the ESP32 decides on its own: porch glows at low level after dark and goes full brightness on motion; the corridor lights for 30 s after motion; the garden stays lit from dusk.",
+  "If security is armed and motion or the door trips, the ESP32 sounds the siren and sends an intruder_alert event to Blynk, which notifies the phone.",
+  "Every 20 seconds it sends one HTTP request to ThingSpeak with fields 1–8 and a status text.",
+  "ThingSpeak stores the entry and makes it available as JSON.",
+  "This dashboard reads the feed and redraws the floor plan, charts, KPIs and event log.",
+  "A tap in the Blynk app (or a button here) updates a virtual pin in Blynk cloud.",
+  "The ESP32 receives the new pin value, switches the relay or dimmer, and reports the new state back."];
+$("flow").innerHTML = FLOW.map(s => `<li>${s}</li>`).join("");
+const L4 = [["1. Perception", "Senses light, motion and the door; switches lamps and siren", "LDR, PIR HC-SR501, reed switch, relays, PWM LED, buzzer, ESP32"],
+  ["2. Network", "Carries data between the node and the internet", "Wi-Fi (IEEE 802.11 b/g/n, 2.4 GHz), TCP/IP, HTTP"],
+  ["3. Cloud and processing", "Stores readings, serves them as JSON, relays commands and alerts", "ThingSpeak channel + REST API, Blynk cloud"],
+  ["4. Application", "Shows the data and lets people control lights and security", "This web dashboard, Blynk phone app"]];
+$("layers4").innerHTML = L4.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("");
+
+/* ---------- connect form ---------- */
+for (const k of ["src", "tsId", "bkTok", "bkSrv"]) $(k).value = cfg[k] || "";
+$("save").onclick = () => {
+  const hadId = cfg.tsId;
+  for (const k of ["src", "tsId", "bkTok", "bkSrv"]) cfg[k] = $(k).value.trim();
+  if (cfg.tsId && !hadId) cfg.src = "ts";   // first time an ID is entered, switch to live data
+  cfg.bkSrv ||= "blynk.cloud"; $("src").value = cfg.src;
+  store.set("sls-cfg", cfg); over = {}; needBlynk = true; refresh();
+};
+$("clear").onclick = () => { cfg = { ...DEFAULTS }; store.set("sls-cfg", null); for (const k of ["src", "tsId", "bkTok", "bkSrv"]) $(k).value = cfg[k]; over = {}; refresh(); };
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("code").textContent); $("copy").textContent = "Copied"; } catch { $("copy").textContent = "Select and copy"; } setTimeout(() => $("copy").textContent = "Copy", 1500); };
+
+/* ---------- data ---------- */
+const parseStatus = s => { const o = {}; String(s || "").split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) { const k = p.slice(0, i).trim(), v = p.slice(i + 1).trim(); o[k] = k === "alert" ? v : +v; } }); return o; };
+async function fetchTS() {
+  const r = await fetch(`https://api.thingspeak.com/channels/${encodeURIComponent(cfg.tsId)}/feeds.json?minutes=${range}&status=true`);
+  if (!r.ok) throw new Error(r.status === 404 ? "channel not found" : "ThingSpeak HTTP " + r.status);
+  const j = await r.json();
+  if (!Array.isArray(j.feeds)) throw new Error("channel is private: make it public under Sharing");
+  return j.feeds.map(f => ({ t: new Date(f.created_at), light: +f.field1 || 0, motion: +f.field2 || 0, lights: +f.field3 || 0, power: +f.field4 || 0,
+    energy: +f.field5 || 0, door: +f.field6 || 0, alerts: +f.field7 || 0, armed: +f.field8 || 0, st: parseStatus(f.status) }));
+}
+const rnd = n => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+function demo() {
+  const step = 20000, k1 = Math.floor(Date.now() / step), k0 = k1 - Math.ceil(range * 60000 / step);
+  const out = []; let energy = 0, alerts = 0, cool = 0, prevM = 0, day = null;
+  for (let k = k1 - 4400; k <= k1; k++) {
+    const t = new Date(k * step), h = t.getHours() + t.getMinutes() / 60;
+    if (day !== t.getDate()) { energy = 0; alerts = 0; day = t.getDate(); }
+    const sun = Math.max(0, Math.sin((h - 6.2) / 12 * Math.PI)), cloud = rnd(Math.floor(k / 45)) < .15 ? .55 : 1;
+    const light = Math.min(100, Math.max(0, Math.round(5 + 85 * sun * cloud + rnd(k) * 6 - 3)));
+    const p = h >= 18 && h < 23 ? .3 : h >= 7 && h < 9.5 ? .24 : h < 6 ? .03 : .1;
+    const motion = rnd(k + 7.3) < p ? (rnd(k + 1.7) < .3 ? 2 : 1) : 0;
+    const door = motion && rnd(k + 4.4) < .12 ? 1 : 0;
+    const armed = h >= 22.5 || h < 6.5 ? 1 : 0, dark = light < DARK, dim = 60;
+    const porch = dark ? (motion || prevM ? dim : 20) : 0;
+    const corridor = dark && (motion || prevM) ? 1 : 0;
+    const garden = dark && (h >= 17 || h < .5) ? 1 : 0;
+    let alert = "none", siren = 0;
+    if (armed && (motion || door) && cool <= 0 && rnd(k + 3.1) < .12) { alerts++; cool = 3; siren = 1; alert = door ? "Front door opened while armed" : "Motion at entry while armed"; }
+    cool--; prevM = motion;
+    const power = +(W.porch * porch / 100 + W.corridor * corridor + W.garden * garden).toFixed(1);
+    energy += power * step / 3.6e9;
+    if (k >= k0) out.push({ t, light, motion, lights: (porch > 0) + corridor + garden, power, energy: +energy.toFixed(4), door, alerts, armed, st: { porch, corridor, garden, dim, auto: 1, siren, alert } });
+  }
+  return out;
+}
+async function blynkGet() {
+  const r = await fetch(`https://${cfg.bkSrv}/external/api/get?token=${encodeURIComponent(cfg.bkTok)}&V1&V2&V3&V4&V5&V6&V7`);
+  if (!r.ok) throw new Error("Blynk HTTP " + r.status);
+  return r.json();
+}
+async function blynkSet(pin, val) {
+  const url = `https://${cfg.bkSrv}/external/api/update?token=${encodeURIComponent(cfg.bkTok)}&${pin}=${val}`;
+  try { const r = await fetch(url); if (!r.ok) throw new Error(await r.text()); return "done"; }
+  catch { await fetch(url, { mode: "no-cors" }); return "sent"; }
+}
+
+/* ---------- current state ---------- */
+function current() {
+  const r = rows.at(-1); if (!r) return null;
+  const st = { porch: 0, corridor: 0, garden: 0, dim: 60, auto: 1, siren: 0, alert: "none", ...r.st, ...over };
+  if (over.porch === 1) st.porch = st.dim;
+  const armed = over.armed ?? r.armed;
+  const changed = Object.keys(over).length > 0 && r.st.porch !== undefined;   // app switched something since the last reading
+  const lights = changed ? (st.porch > 0) + (+st.corridor > 0) + (+st.garden > 0) : r.lights;
+  const power = changed ? +(W.porch * st.porch / 100 + W.corridor * st.corridor + W.garden * st.garden).toFixed(1) : r.power;
+  return { ...r, st, armed, lights, power };
+}
+
+/* ---------- KPIs + plan ---------- */
+const fmtT = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const fmtS = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function renderTop() {
+  const c = cur; if (!c) return;
+  const K = [["☀", "#ffc94d", "Ambient light", c.light + " %"], ["◉", "#f59e0b", "Lights on", c.lights + " / 3"], ["⚡", "#a78bfa", "Power now", c.power + " W"],
+    ["∿", "#3fd6c1", "Energy today", c.energy.toFixed(3) + " kWh"], ["▯", "#6aa7ff", "Front door", c.door ? "Open" : "Closed"], ["⛨", c.armed ? "#ff5a76" : "#94a3b8", "Security", c.armed ? "Armed" : "Off"]];
+  $("kpis").innerHTML = K.map(([i, col, l, v]) => `<div class="kpi"><div class="ic" style="background:${col}22;color:${col}">${i}</div><div><span>${l}</span><b>${esc(v)}</b></div></div>`).join("");
+
+  const s = c.st, P = $("plan"), on = (id, o) => $(id).setAttribute("opacity", o);
+  const dimPct = s.porch, L = layer;
+  const lamp = (g, l, z, val, a) => { on(g, L === "lighting" ? a * .9 : a * .45); $(l).setAttribute("fill", a ? "#ffe27a" : "#3a4a46"); on(z, L === "lighting" ? a * .14 : 0); };
+  lamp("gGarden", "lGarden", "zGarden", 0, s.garden ? 1 : 0);
+  lamp("gPorch", "lPorch", "zPorch", 0, dimPct / 100);
+  lamp("gCorr", "lCorr", "zCorr", 0, s.corridor ? 1 : 0);
+  $("sky").setAttribute("fill", L === "ambient" ? `hsl(${200 + c.light * .2},${40 + c.light * .4}%,${8 + c.light * .45}%)` : "#0f2a1f");
+  on("cone", L === "security" ? (c.motion ? .55 : .12) : (c.motion ? .3 : 0));
+  $("door").style.transform = c.door ? "rotate(-55deg)" : "none";
+  on("shield", c.armed ? 1 : 0);
+  if (L === "security") {
+    $("zPorch").setAttribute("fill", "#ff5a76"); on("zPorch", s.siren ? .3 : c.motion ? .14 : 0);
+  } else $("zPorch").setAttribute("fill", "#ffc94d");
+  const T = { lighting: [s.garden ? "Lamp on" : "Lamp off", dimPct ? `Lamp ${dimPct}%` : "Lamp off", s.corridor ? "Lamp on" : "Lamp off"],
+    security: ["No sensor", c.motion ? `Motion ×${c.motion}` : c.door ? "Door open" : "Clear", c.armed ? "Armed" : "Off"],
+    ambient: [`Light ${c.light}%`, c.light < DARK ? "Dark outside" : "Daylight", "Indoor"] }[L];
+  [["tGarden", T[0]], ["tPorch", T[1]], ["tCorr", T[2]]].forEach(([id, v]) => $(id).textContent = v);
+  $("ttGarden").textContent = `Garden: lamp ${s.garden ? "on" : "off"}, outdoor light ${c.light}%`;
+  $("ttPorch").textContent = `Porch: lamp ${dimPct ? dimPct + "%" : "off"}, motion ${c.motion ? "yes" : "no"}, door ${c.door ? "open" : "closed"}`;
+  $("ttCorr").textContent = `Corridor: lamp ${s.corridor ? "on" : "off"}`;
+  $("legend").innerHTML = L === "ambient" ? `<span>Dark 0%</span><span class="bar" style="background:linear-gradient(90deg,#0b1d2a,#5aa0d8,#d9f0ff)"></span><span>Bright 100%</span>`
+    : L === "security" ? `<span style="color:var(--alert)">■ motion cone</span><span style="color:var(--sky)">▬ door</span><span>Siren tints the porch red</span>`
+    : `<span>Lamp off</span><span class="bar" style="background:linear-gradient(90deg,#3a4a46,#ffc94d)"></span><span>Full brightness</span>`;
+  $("planNote").textContent = `${c.motion ? "Motion at entry" : "No motion"} · ${s.auto ? "auto lighting" : "manual lighting"} · ${{ lighting: "lighting", security: "security", ambient: "light level" }[L]} layer`;
+
+  const wasted = c.light >= 50 ? [["Porch", s.porch], ["Corridor", s.corridor], ["Garden", s.garden]].filter(x => +x[1] > 0).map(x => x[0]) : [];
+  $("waste").textContent = wasted.length ? wasted.join(", ") + " lit in daylight." : "None right now.";
+  $("waste").style.color = wasted.length ? "var(--lamp)" : "";
+  $("secBig").textContent = c.armed ? "Armed" : "Disarmed"; $("secBig").style.color = c.armed ? "var(--alert)" : "var(--ink)";
+  const lastM = [...rows].reverse().find(r => r.motion);
+  $("secTxt").textContent = `Door ${c.door ? "open" : "closed"} · last motion ${lastM ? fmtT(lastM.t) : "not in this range"} · siren ${s.siren ? "sounding" : "quiet"}`;
+  $("alertTxt").textContent = s.alert && s.alert !== "none" ? `${s.alert} (${fmtT(c.t)})` : `No active alert. ${c.alerts} intrusion alert${c.alerts === 1 ? "" : "s"} today.`;
+  $("alertTxt").style.color = s.alert && s.alert !== "none" ? "var(--alert)" : "";
+}
+$("layers").onclick = e => { const l = e.target.dataset.l; if (!l) return; layer = l; for (const b of $("layers").children) b.classList.toggle("on", b.dataset.l === l); renderTop(); };
+document.querySelectorAll(".zone").forEach(z => z.onclick = () => { $("planNote").textContent = z.querySelector("title").textContent; });
+
+/* ---------- charts ---------- */
+$("charts").innerHTML = FIELDS.map((f, i) => `<div class="ch"><div class="hd"><div class="nm"><i style="background:${f.c}"></i>${f.n}</div><b id="v${i}">–</b></div><small>Field ${i + 1}</small><div class="cv"><canvas id="c${i}" aria-label="${f.n} over time"></canvas></div></div>`).join("");
+$("ranges").innerHTML = RANGES.map(([l, m]) => `<button class="btn" data-m="${m}">${l}</button>`).join("");
+$("ranges").onclick = e => { const m = +e.target.dataset.m; if (!m) return; range = m; store.set("sls-range", m); refresh(); };
+Chart.defaults.font.family = "Inter, system-ui, sans-serif"; Chart.defaults.color = "#7f9e98"; Chart.defaults.borderColor = "rgba(143,177,171,.12)";
+Chart.defaults.maintainAspectRatio = false; Chart.defaults.plugins.legend.display = false; Chart.defaults.animation.duration = 300;
+const grad = (ctx, col) => { const a = ctx.chart.chartArea; if (!a) return col + "22"; const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, col + "55"); g.addColorStop(1, col + "00"); return g; };
+const charts = FIELDS.map((f, i) => new Chart($("c" + i), {
+  type: f.bar ? "bar" : "line",
+  data: { labels: [], datasets: [{ data: [], borderColor: f.c, backgroundColor: f.bar ? f.c : c => grad(c, f.c), fill: !f.bar, stepped: !!f.step, tension: f.step ? 0 : .3, pointRadius: 0, pointHoverRadius: 4, borderWidth: 2, borderRadius: 2 }] },
+  options: { interaction: { mode: "index", intersect: false },
+    scales: { x: { ticks: { maxTicksLimit: 4, maxRotation: 0 }, grid: { display: false } }, y: { ticks: { maxTicksLimit: 4, ...(f.f || f.step ? { stepSize: 1 } : {}), callback: v => f.f ? f.f(v) : v }, beginAtZero: true, ...(f.f ? { min: 0, max: 1 } : f.k === "light" ? { max: 100 } : {}) } },
+    plugins: { tooltip: { callbacks: { title: it => fmtS(rows[it[0].dataIndex].t), label: it => " " + (f.f ? f.f(it.raw) : it.raw + f.u) } } } } }));
+const mainChart = charts[0];
+
+function renderCharts() {
+  const labels = rows.map(r => fmtT(r.t));
+  FIELDS.forEach((f, i) => {
+    charts[i].data.labels = labels; charts[i].data.datasets[0].data = rows.map(r => r[f.k]); charts[i].update("none");
+    const v = cur ? cur[f.k] : null;
+    $("v" + i).textContent = v == null ? "–" : f.f ? f.f(v) : (f.d ? v.toFixed(f.d) : v) + f.u;
+  });
+  for (const b of $("ranges").children) b.classList.toggle("on", +b.dataset.m === range);
+  $("tsLink").innerHTML = live() ? `Channel ${esc(cfg.tsId)} · <a style="color:var(--ink)" href="https://thingspeak.com/channels/${encodeURIComponent(cfg.tsId)}" target="_blank" rel="noopener">open on ThingSpeak</a>` : "Showing simulated readings.";
+}
+$("csv").onclick = () => {
+  const lines = ["time," + FIELDS.map(f => f.k).join(",") + ",status", ...rows.map(r => [r.t.toISOString(), ...FIELDS.map(f => r[f.k]), '"' + Object.entries(r.st).map(([k, v]) => k + "=" + v).join(";") + '"'].join(","))];
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+  a.download = `smart-lighting-${live() ? cfg.tsId : "demo"}-${range}min.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+/* ---------- Blynk phone ---------- */
+const SW = [{ p: "V1", k: "porch", n: "Porch light", s: "V1 · PWM LED" }, { p: "V2", k: "corridor", n: "Corridor light", s: "V2 · Relay 1" },
+  { p: "V3", k: "garden", n: "Garden light", s: "V3 · Relay 2" }, { p: "V4", k: "auto", n: "Auto mode", s: "V4 · LDR + PIR" },
+  { p: "V5", k: "armed", n: "Security", s: "V5 · Arm / disarm", sec: 1 }, { p: "V6", k: "siren", n: "Siren", s: "V6 · Buzzer", sec: 1 }];
+$("sw").innerHTML = SW.map(w => `<button class="tile${w.sec ? " sec" : ""}" role="switch" aria-checked="false" data-k="${w.k}"><div class="top"><b>${w.n}</b><span class="knob"></span></div><small>${w.s}</small></button>`).join("");
+const swState = c => k => k === "armed" ? !!c.armed : k === "porch" ? c.st.porch > 0 : !!+c.st[k];
+function renderPhone() {
+  const c = cur; if (!c) return;
+  const g = swState(c);
+  for (const t of $("sw").children) t.setAttribute("aria-checked", g(t.dataset.k));
+  $("gaL").setAttribute("stroke-dasharray", `${c.light} 100`); $("gaLv").textContent = c.light + " %";
+  $("gaP").setAttribute("stroke-dasharray", `${Math.min(100, c.power / 48 * 100)} 100`); $("gaPv").textContent = c.power + " W";
+  if (document.activeElement !== $("dim")) $("dim").value = c.st.dim; $("dimV").textContent = c.st.dim + "%";
+  $("phOnline").textContent = live() ? (cfg.bkTok ? "Online" : "View only") : "Demo";
+  const PINS = [["V0", "Gauge: ambient light", "ESP32 → App", c.light + " %"], ...SW.map(w => [w.p, "Switch: " + w.n.toLowerCase(), "App → ESP32", g(w.k) ? "ON" : "OFF"]),
+    ["V7", "Slider: porch dimmer", "App → ESP32", c.st.dim + " %"], ["V8", "Gauge: lighting power", "ESP32 → App", c.power + " W"],
+    ["V9", "LED: motion", "ESP32 → App", c.motion ? "ON" : "OFF"], ["V10", "LED: front door", "ESP32 → App", c.door ? "OPEN" : "CLOSED"], ["V11", "Value: intrusion alerts", "ESP32 → App", c.alerts]];
+  document.querySelector("#pinTbl tbody").innerHTML = PINS.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="dir">${r[2]}</td><td>${esc(r[3])}</td></tr>`).join("");
+}
+async function setPin(pin, key, val, label) {
+  if (live() && !cfg.bkTok) { $("ctlMsg").textContent = "Add your Blynk token under Connect to switch the real lamps."; return; }
+  if (["porch", "corridor", "garden"].includes(key) || key === "dim") { over.auto = 0; }
+  over[key] = val;
+  appEvents.push({ t: new Date(), k: "app", e: label + " (from app)" });
+  cur = current(); renderTop(); renderPhone(); renderLog();
+  if (!live()) { $("ctlMsg").textContent = label + " · demo house updated."; return; }
+  $("ctlMsg").textContent = "Sending " + label.toLowerCase() + "…";
+  try { const how = await blynkSet(pin, val); $("ctlMsg").textContent = label + (how === "done" ? ": done." : ": sent to Blynk."); needBlynk = true; }
+  catch (e) { $("ctlMsg").textContent = "Couldn't reach Blynk: " + e.message; }
+}
+$("sw").onclick = e => {
+  const t = e.target.closest(".tile"); if (!t || !cur) return;
+  const w = SW.find(x => x.k === t.dataset.k), nowOn = t.getAttribute("aria-checked") === "true";
+  setPin(w.p, w.k, nowOn ? 0 : 1, `${w.n} ${nowOn ? "off" : "on"}`);
+};
+$("dim").oninput = () => $("dimV").textContent = $("dim").value + "%";
+$("dim").onchange = () => { const v = +$("dim").value; setPin("V7", "dim", v, `Porch dimmer ${v}%`); if (cur && cur.st.porch > 0) { over.porch = 1; renderTop(); } };
+$("scNight").onclick = () => { setPin("V4", "auto", 1, "Auto mode on"); setPin("V5", "armed", 1, "Security armed"); };
+$("scOff").onclick = () => { for (const k of ["porch", "corridor", "garden"]) over[k] = 0; setPin("V1", "porch", 0, "Porch light off"); if (live() && cfg.bkTok) { blynkSet("V2", 0); blynkSet("V3", 0); } over.corridor = 0; over.garden = 0; cur = current(); renderTop(); renderPhone(); };
+
+/* ---------- event log ---------- */
+const FILT = [["all", "All"], ["alert", "Alerts"], ["motion", "Motion"], ["door", "Door"], ["light", "Lighting"], ["app", "App"]];
+$("filters").innerHTML = FILT.map(([k, l]) => `<button class="btn" data-f="${k}">${l}</button>`).join("");
+$("filters").onclick = e => { const f = e.target.dataset.f; if (!f) return; filter = f; renderLog(); };
+function events() {
+  const ev = [];
+  rows.forEach((r, i) => {
+    const p = rows[i - 1];
+    if (p && r.alerts > p.alerts) ev.push({ i, t: r.t, k: "alert", e: r.st.alert && r.st.alert !== "none" ? r.st.alert : "Intrusion alert" });
+    if (r.motion) ev.push({ i, t: r.t, k: "motion", e: `Motion at entry ×${r.motion}` });
+    if (r.door && !(p && p.door)) ev.push({ i, t: r.t, k: "door", e: "Front door opened" });
+    if (p) for (const [k, n] of [["porch", "Porch"], ["corridor", "Corridor"], ["garden", "Garden"]]) {
+      if (r.st[k] === undefined || p.st[k] === undefined) continue;
+      if ((r.st[k] > 0) !== (p.st[k] > 0)) ev.push({ i, t: r.t, k: "light", e: `${n} light ${r.st[k] > 0 ? "on" : "off"}` });
+    }
+  });
+  return ev.concat(appEvents.map(a => ({ ...a, i: rows.length - 1 })));
+}
+function renderLog() {
+  for (const b of $("filters").children) b.classList.toggle("on", b.dataset.f === filter);
+  const all = events(), list = all.filter(e => filter === "all" || e.k === filter).sort((a, b) => b.t - a.t).slice(0, 25);
+  const tb = $("logT"); tb.textContent = "";
+  for (const e of list) {
+    const r = rows[e.i] || cur, tr = tb.insertRow(); tr.tabIndex = 0; tr.dataset.i = e.i;
+    tr.insertCell().textContent = fmtS(e.t);
+    const s = document.createElement("span"); s.className = "ev e-" + e.k; s.textContent = e.e; tr.insertCell().appendChild(s);
+    tr.insertCell().textContent = r ? r.light + "%" : "–"; tr.insertCell().textContent = r ? r.lights + " / 3" : "–";
+  }
+  if (!list.length) tb.insertRow().insertCell().textContent = "No events of this kind in the selected range.";
+  const counts = FILT.slice(1).map(([k, l]) => [l, all.filter(e => e.k === k).length, { alert: "#ff5a76", motion: "#ffb3c1", door: "#6aa7ff", light: "#ffc94d", app: "#3fd6c1" }[k]]);
+  const mx = Math.max(1, ...counts.map(c => c[1]));
+  $("evBars").innerHTML = counts.map(([l, n, col]) => `<div><b style="font-weight:600">${l}</b><span style="width:${Math.max(2, n / mx * 100)}%;background:${col}"></span><small>${n}</small></div>`).join("");
+}
+const jump = i => { if (i >= rows.length) return; const pts = [{ datasetIndex: 0, index: i }]; mainChart.setActiveElements(pts); mainChart.tooltip.setActiveElements(pts, { x: 0, y: 0 }); mainChart.update(); $("thingspeak").scrollIntoView(); };
+$("logT").onclick = e => { const tr = e.target.closest("tr"); if (tr?.dataset.i) jump(+tr.dataset.i); };
+$("logT").onkeydown = e => { if (e.key === "Enter") { const tr = e.target.closest("tr"); if (tr?.dataset.i) jump(+tr.dataset.i); } };
+
+/* ---------- nav highlight ---------- */
+const secs = [...document.querySelectorAll("main section")];
+const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) for (const a of $("nav").children) a.classList.toggle("on", a.getAttribute("href") === "#" + en.target.id); }), { rootMargin: "-40% 0px -55% 0px" });
+secs.forEach(s => io.observe(s));
+
+/* ---------- loop ---------- */
+async function refresh() {
+  left = REFRESH_S;
+  try {
+    rows = live() ? await fetchTS() : demo();
+    if (live() && cfg.bkTok && needBlynk) {
+      needBlynk = false;
+      try { const b = await blynkGet(); Object.assign(over, { porch: +b.V1, corridor: +b.V2, garden: +b.V3, auto: +b.V4, armed: +b.V5, siren: +b.V6, dim: +b.V7 }); } catch {}
+    }
+    cur = current();
+    $("srcTxt").textContent = live() ? `Live · channel ${cfg.tsId}` : "Simulated data";
+    $("srcTag").textContent = live() ? "Live data" : "Simulated data";
+    $("srcNote").textContent = live() ? `${rows.length} readings in the last ${RANGES.find(r => r[1] === range)[0]}${rows.length ? ", newest at " + fmtS(rows.at(-1).t) : ""}.` : "Demo readings made in your browser. Connect a ThingSpeak channel under Connect to go live.";
+    $("pill").classList.toggle("live", !!live());
+    if (live() && !rows.length) $("srcNote").textContent = "Connected, but no readings in this range yet. Start the ESP32 or simulator.py, or pick a longer range.";
+  } catch (e) { $("srcNote").textContent = "Couldn't load data: " + e.message; }
+  if (cur) { renderTop(); renderPhone(); }
+  renderCharts(); renderLog();
+}
+setInterval(() => {
+  $("clock").textContent = fmtS(new Date());
+  if (!$("auto").checked) { $("count").textContent = ""; return; }
+  left--; $("count").textContent = `${Math.max(left, 0)}s`;
+  if (left <= 0) refresh();
+}, 1000);
+refresh();
+});
+</script>
+</body>
+</html>
